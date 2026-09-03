@@ -1,8 +1,8 @@
 # 🔬 AI Research Agent
 
-An autonomous research agent that takes any topic, searches the web in real time, scrapes full-page content, and writes a structured, cited report — powered by LangGraph and your choice of LLM.
+Give it a topic. It searches the web, reads the sources, and writes you a full research report with citations.
 
-**Live demo:** [your-app.streamlit.app](https://your-app.streamlit.app) ← replace with your URL
+**Live demo:** [your-app.streamlit.app](https://your-app.streamlit.app) <- replace with your URL
 
 ---
 
@@ -13,39 +13,39 @@ You give a topic
       ↓
 Agent plans search queries (ReAct loop)
       ↓
-web_search  →  Tavily API (real-time web results)
-scrape_page →  BeautifulSoup (full page content)
+web_search  ->  Tavily API (real-time web results)
+scrape_page ->  BeautifulSoup (full page content)
       ↓
 Agent refines queries, digs deeper
       ↓
-Structured report with citations + References
+Structured report with citations and References
 ```
 
-The agent uses **LangGraph's ReAct loop** — it reasons about what to search, reads results, decides to dig deeper or pivot queries, and repeats until it has enough to write a thorough report.
+The agent uses LangGraph's ReAct loop. It reasons about what to search, reads the results, decides whether to dig deeper or try a different angle, and keeps going until it has enough to write a proper report.
 
 ---
 
 ## Features
 
-- **Multi-model support** — Claude Opus 4.8, GPT-4o, Gemini 1.5 Pro, or Llama 3.1 (local)
-- **Real-time web search** via Tavily API
-- **Full-page scraping** via BeautifulSoup — not just snippets
-- **Streamlit web UI** with live tool-call feed and report download
-- **CLI mode** for scripting and automation
-- **User-supplied API keys** — no keys stored server-side
+- Choose your model: Claude Opus 4.8, GPT-4o, Gemini 1.5 Pro, or Llama 3.1 locally
+- Real-time web search via Tavily
+- Full page scraping via BeautifulSoup, not just snippets
+- Streamlit web UI with live tool call feed and report download
+- CLI mode for scripting
+- Users bring their own API keys, nothing is stored server-side
 
 ---
 
 ## Supported Models
 
-| Model | Provider | API Key Required |
-|-------|----------|-----------------|
-| Claude Opus 4.8 | Anthropic | Yes — [console.anthropic.com](https://console.anthropic.com) |
-| GPT-4o | OpenAI | Yes — [platform.openai.com](https://platform.openai.com) |
-| Gemini 1.5 Pro | Google | Yes (free tier) — [aistudio.google.com](https://aistudio.google.com) |
-| Llama 3.1 | Ollama (local) | No — [ollama.com](https://ollama.com) |
+| Model | Provider | API Key |
+|-------|----------|---------|
+| Claude Opus 4.8 | Anthropic | [console.anthropic.com](https://console.anthropic.com) |
+| GPT-4o | OpenAI | [platform.openai.com](https://platform.openai.com) |
+| Gemini 1.5 Pro | Google | [aistudio.google.com](https://aistudio.google.com) (free tier) |
+| Llama 3.1 | Ollama (local) | No key needed |
 
-All models also require a **Tavily API key** for web search (free tier: 1,000 searches/month — [tavily.com](https://tavily.com)).
+All models also need a Tavily API key for web search. Free tier gives 1,000 searches per month at [tavily.com](https://tavily.com).
 
 ---
 
@@ -56,7 +56,7 @@ All models also require a **Tavily API key** for web search (free tier: 1,000 se
 pip install -r requirements.txt
 ```
 
-### 2. Set up environment
+### 2. Set up your keys
 ```bash
 cp .env.example .env
 # Add your API keys to .env
@@ -66,7 +66,8 @@ cp .env.example .env
 ```bash
 streamlit run app.py
 ```
-Opens at `http://localhost:8501`. Enter your API keys in the sidebar and start researching.
+
+Opens at `http://localhost:8501`. Enter your keys in the sidebar and start researching.
 
 ### 4. Or use the CLI
 ```bash
@@ -74,17 +75,18 @@ python agent.py "Impact of AI on healthcare in 2024"
 python agent.py "Latest breakthroughs in quantum computing"
 python agent.py "Climate change policies in the EU 2025" --model "GPT-4o (OpenAI)"
 ```
-Saves the report as a `.md` file in the current directory.
+
+Saves the report as a `.md` file in your current directory.
 
 ---
 
-## Output Format
+## What the report looks like
 
 Every report includes:
-- **Executive Summary** (3–5 sentences)
-- **Organized sections** covering all key aspects
-- **In-text citations** like `[Source 1]`
-- **References** section with all source URLs
+- An executive summary (3 to 5 sentences)
+- Organized sections covering all key aspects of the topic
+- In-text citations like `[Source 1]`
+- A numbered References section with all source URLs
 
 ---
 
@@ -96,18 +98,18 @@ Every report includes:
 | `app.py` | Streamlit web UI |
 | `requirements.txt` | Python dependencies |
 | `.env.example` | API key template |
-| `.streamlit/config.toml` | UI theme config |
+| `.streamlit/config.toml` | UI theme |
 
 ## Tools the Agent Uses
 
 | Tool | What it does |
 |------|-------------|
-| `web_search` | Searches web via Tavily, returns snippets + URLs |
-| `scrape_page` | Fetches a URL and extracts full page text |
-| `search_and_scrape` | Searches then scrapes top 3 results in one call |
+| `web_search` | Searches via Tavily, returns titles, URLs and snippets |
+| `scrape_page` | Fetches a URL and extracts the full page text |
+| `search_and_scrape` | Searches and scrapes the top 3 results in one call |
 
 ---
 
 ## Stack
 
-Python · LangChain · LangGraph · Anthropic Claude · OpenAI · Google Gemini · Ollama · Tavily · BeautifulSoup4 · Streamlit
+Python, LangChain, LangGraph, Anthropic Claude, OpenAI, Google Gemini, Ollama, Tavily, BeautifulSoup4, Streamlit
