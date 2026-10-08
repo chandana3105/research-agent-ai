@@ -1,6 +1,6 @@
 # 🔬 AI Research Agent
 
-An autonomous research agent that takes any topic, searches the web in real time, scrapes full-page content, and writes a structured, cited report — powered by LangGraph and your choice of LLM.
+An autonomous research agent that takes any topic, searches the web in real time, scrapes full-page content, and writes a structured, cited report. Powered by LangGraph and your choice of LLM.
 
 **Live demo:** [your-app.streamlit.app](https://your-app.streamlit.app) ← replace with your URL
 
@@ -21,18 +21,18 @@ Agent refines queries, digs deeper
 Structured report with citations + References
 ```
 
-The agent uses **LangGraph's ReAct loop** — it reasons about what to search, reads results, decides to dig deeper or pivot queries, and repeats until it has enough to write a thorough report.
+The agent uses **LangGraph's ReAct loop**. It reasons about what to search, reads results, decides to dig deeper or pivot queries, and repeats until it has enough to write a thorough report.
 
 ---
 
 ## Features
 
-- **Multi-model support** — Claude Opus 4.8, GPT-4o, Gemini 1.5 Pro, or Llama 3.1 (local)
+- **Multi-model support**: Claude Opus 4.8, GPT-4o, Gemini 1.5 Pro, or Llama 3.1 (local)
 - **Real-time web search** via Tavily API
-- **Full-page scraping** via BeautifulSoup — not just snippets
+- **Full-page scraping** via BeautifulSoup, not just snippets
 - **Streamlit web UI** with live tool-call feed and report download
 - **CLI mode** for scripting and automation
-- **User-supplied API keys** — no keys stored server-side
+- **User-supplied API keys**: nothing is stored server-side
 
 ---
 
@@ -40,12 +40,12 @@ The agent uses **LangGraph's ReAct loop** — it reasons about what to search, r
 
 | Model | Provider | API Key Required |
 |-------|----------|-----------------|
-| Claude Opus 4.8 | Anthropic | Yes — [console.anthropic.com](https://console.anthropic.com) |
-| GPT-4o | OpenAI | Yes — [platform.openai.com](https://platform.openai.com) |
-| Gemini 1.5 Pro | Google | Yes (free tier) — [aistudio.google.com](https://aistudio.google.com) |
-| Llama 3.1 | Ollama (local) | No — [ollama.com](https://ollama.com) |
+| Claude Opus 4.8 | Anthropic | Yes: [console.anthropic.com](https://console.anthropic.com) |
+| GPT-4o | OpenAI | Yes: [platform.openai.com](https://platform.openai.com) |
+| Gemini 1.5 Pro | Google | Yes (free tier): [aistudio.google.com](https://aistudio.google.com) |
+| Llama 3.1 | Ollama (local) | No: [ollama.com](https://ollama.com) |
 
-All models also require a **Tavily API key** for web search (free tier: 1,000 searches/month — [tavily.com](https://tavily.com)).
+All models also require a **Tavily API key** for web search (free tier: 1,000 searches/month: [tavily.com](https://tavily.com)).
 
 ---
 
@@ -81,7 +81,7 @@ Saves the report as a `.md` file in the current directory.
 ## Output Format
 
 Every report includes:
-- **Executive Summary** (3–5 sentences)
+- **Executive Summary** (3to5 sentences)
 - **Organized sections** covering all key aspects
 - **In-text citations** like `[Source 1]`
 - **References** section with all source URLs
