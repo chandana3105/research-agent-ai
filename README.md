@@ -2,7 +2,6 @@
 
 An autonomous research agent that takes any topic, searches the web in real time, scrapes full-page content, and writes a structured, cited report. Powered by LangGraph and your choice of LLM.
 
-**Live demo:** [your-app.streamlit.app](https://your-app.streamlit.app) ← replace with your URL
 
 ---
 
