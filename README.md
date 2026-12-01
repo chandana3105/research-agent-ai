@@ -1,131 +1,89 @@
-# 🔬 AI Research Agent
+# AI Research Agent
 
-An autonomous research agent that takes any topic, searches the web in real time, scrapes full-page content, and writes a structured, cited report. Powered by LangGraph and your choice of LLM.
-
-
----
+Give it a topic and it searches the web, reads the most useful pages in full, and writes a report with citations and a reference list. It is built on LangGraph and you can run it on Claude, GPT-4o, Gemini, or Llama running locally through Ollama.
 
 ## How it works
 
-```
-You give a topic
-      ↓
-Agent plans search queries (ReAct loop)
-      ↓
-web_search  →  Tavily API (real-time web results)
-scrape_page →  BeautifulSoup (full page content)
-      ↓
-Agent refines queries, digs deeper
-      ↓
-Structured report with citations + References
-```
+The agent runs a ReAct loop in LangGraph. It decides what to search for, reads the results, and then either digs deeper into a promising source or tries a different query. When it has enough material it writes the report.
 
-The agent uses **LangGraph's ReAct loop**. It reasons about what to search, reads results, decides to dig deeper or pivot queries, and repeats until it has enough to write a thorough report.
+It has three tools:
 
----
+| Tool | What it does |
+|------|-------------|
+| `web_search` | Searches the web with the Tavily API and returns titles, URLs and snippets |
+| `scrape_page` | Downloads a page and pulls out the main text with BeautifulSoup |
+| `search_and_scrape` | Searches and then scrapes the top three results in one call |
 
-## Features
+Every report has a short executive summary, sections covering the main parts of the topic, in-text citations like [Source 1], and a numbered list of every URL used.
 
-- **Multi-model support**: Claude Opus 4.8, GPT-4o, Gemini 1.5 Pro, or Llama 3.1 (local)
-- **Real-time web search** via Tavily API
-- **Full-page scraping** via BeautifulSoup, not just snippets
-- **Streamlit web UI** with live tool-call feed and report download
-- **CLI mode** for scripting and automation
-- **Persistent checkpointing**: every step of the LangGraph run is saved to SQLite under a thread id, so an interrupted run can be resumed where it stopped
-- **Slack alerts**: posts a summary to a Slack incoming webhook when a research task completes
-- **User-supplied API keys**: nothing is stored server-side
+### Checkpointing
 
----
+Research runs can take a few minutes and make dozens of calls, so a network error or rate limit halfway through used to mean starting again. Now every step of the graph is saved to a SQLite file under a thread id. If a run stops, you can pick it up from the last saved step instead of repeating the searches.
 
-## Supported Models
+### Slack alerts
 
-| Model | Provider | API Key Required |
+If you set a Slack incoming webhook, the agent posts a message when a report is done, with the topic, the model, the thread id, the word count and a short preview. If there is no webhook it just skips this, and a failed alert never breaks the run.
+
+## Models
+
+| Model | Provider | Needs an API key |
 |-------|----------|-----------------|
-| Claude Opus 4.8 | Anthropic | Yes: [console.anthropic.com](https://console.anthropic.com) |
-| GPT-4o | OpenAI | Yes: [platform.openai.com](https://platform.openai.com) |
-| Gemini 1.5 Pro | Google | Yes (free tier): [aistudio.google.com](https://aistudio.google.com) |
-| Llama 3.1 | Ollama (local) | No: [ollama.com](https://ollama.com) |
+| Claude Opus 4.8 | Anthropic | Yes, from console.anthropic.com |
+| GPT-4o | OpenAI | Yes, from platform.openai.com |
+| Gemini 1.5 Pro | Google | Yes, free tier at aistudio.google.com |
+| Llama 3.1 | Ollama, runs locally | No |
 
-All models also require a **Tavily API key** for web search (free tier: 1,000 searches/month: [tavily.com](https://tavily.com)).
+Every model also needs a Tavily key for search. The free tier gives you 1,000 searches a month at tavily.com.
 
----
+## Running it
 
-## Quick Start
+Install the dependencies and add your keys:
 
-### 1. Install dependencies
 ```bash
 pip install -r requirements.txt
-```
-
-### 2. Set up environment
-```bash
 cp .env.example .env
-# Add your API keys to .env
 ```
 
-### 3. Run the web UI
+Start the web app, which opens at http://localhost:8501. You paste your keys into the sidebar and they are only kept for that session.
+
 ```bash
 streamlit run app.py
 ```
-Opens at `http://localhost:8501`. Enter your API keys in the sidebar and start researching.
 
-### 4. Or use the CLI
+Or use the command line, which saves the report as a Markdown file:
+
 ```bash
 python agent.py "Impact of AI on healthcare in 2024"
-python agent.py "Latest breakthroughs in quantum computing"
 python agent.py "Climate change policies in the EU 2025" --model "GPT-4o (OpenAI)"
 ```
-Saves the report as a `.md` file in the current directory.
 
-### 5. Checkpointing and resuming
-Each run prints its thread id. State is saved to `checkpoints.sqlite` after every graph step, so if a run is interrupted (network error, rate limit, Ctrl+C) you can continue it instead of starting over:
+Each run prints its thread id. To resume one that was interrupted:
+
 ```bash
 python agent.py "Generative AI regulation" --thread regs01
-# ...interrupted...
 python agent.py "Generative AI regulation" --thread regs01 --resume
 ```
 
-### 6. Slack alerts
-Create a Slack [incoming webhook](https://api.slack.com/messaging/webhooks) and set `SLACK_WEBHOOK_URL` in `.env` (or paste it in the web UI sidebar). When a task finishes, the agent posts the topic, model, thread id, word count and a preview of the report. Without a webhook, alerts are skipped; a failed alert never fails the run.
+For Slack alerts, create an incoming webhook (https://api.slack.com/messaging/webhooks) and put it in `.env` as `SLACK_WEBHOOK_URL`, or paste it into the sidebar of the web app.
 
-### 7. Tests
+## Tests
+
 ```bash
 pytest
 ```
 
----
+The tests run offline. They swap in a scripted fake model and a fake search, then check that runs are saved step by step, that a run which fails halfway resumes from where it stopped without redoing the search, and that the Slack alert is sent once and never crashes the run.
 
-## Output Format
-
-Every report includes:
-- **Executive Summary** (3to5 sentences)
-- **Organized sections** covering all key aspects
-- **In-text citations** like `[Source 1]`
-- **References** section with all source URLs
-
----
-
-## Project Structure
+## Files
 
 | File | Purpose |
 |------|---------|
-| `agent.py` | LangGraph agent, tools, multi-model support |
-| `app.py` | Streamlit web UI |
-| `tests/` | pytest suite: checkpoint persistence and resume, Slack alerts |
+| `agent.py` | The LangGraph agent, tools, model setup, checkpointing and Slack alerts |
+| `app.py` | Streamlit web app |
+| `tests/` | pytest suite |
 | `requirements.txt` | Python dependencies |
-| `.env.example` | API key template |
-| `.streamlit/config.toml` | UI theme config |
+| `.env.example` | Template for API keys and settings |
 
-## Tools the Agent Uses
+## Built with
 
-| Tool | What it does |
-|------|-------------|
-| `web_search` | Searches web via Tavily, returns snippets + URLs |
-| `scrape_page` | Fetches a URL and extracts full page text |
-| `search_and_scrape` | Searches then scrapes top 3 results in one call |
-
----
-
-## Stack
-
-Python · LangChain · LangGraph (SQLite checkpointer) · Slack webhooks · Anthropic Claude · OpenAI · Google Gemini · Ollama · Tavily · BeautifulSoup4 · Streamlit
+Python, LangChain, LangGraph with a SQLite checkpointer, Tavily, BeautifulSoup, Streamlit, Slack webhooks, and the Anthropic, OpenAI, Google and Ollama model APIs.
