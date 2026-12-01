@@ -61,7 +61,15 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-from agent import MODELS, build_agent  # noqa: E402
+import uuid  # noqa: E402
+
+from agent import MODELS, build_agent, completion_message, make_checkpointer, notify_slack, stream_agent  # noqa: E402
+
+
+@st.cache_resource
+def get_checkpointer():
+    """One SQLite checkpointer shared by every run of this app process."""
+    return make_checkpointer()
 
 # ── Session state ─────────────────────────────────────────────────────────────
 
@@ -136,6 +144,14 @@ with st.sidebar:
         selected_model = None
 
     st.markdown("---")
+    slack_webhook = st.text_input(
+        "Slack webhook URL (optional)",
+        type="password",
+        placeholder="https://hooks.slack.com/services/...",
+        help="Posts a message to Slack when a report is finished",
+    )
+
+    st.markdown("---")
     st.markdown("**Get free API keys:**")
     st.markdown("""
 - [Tavily](https://tavily.com) — 1,000 free searches/mo
@@ -190,6 +206,9 @@ def run_agent_streaming(
     user_env: dict,
     log_q: queue.Queue,
     result_q: queue.Queue,
+    checkpointer,
+    thread_id: str,
+    slack_webhook: str,
 ):
     # Inject user-supplied keys into this thread's environment
     original = {}
@@ -198,19 +217,16 @@ def run_agent_streaming(
         os.environ[k] = v
 
     try:
-        ag = build_agent(model_name)
-        messages = [{"role": "user", "content": f"Research this topic thoroughly and write a sourced report: {topic}"}]
-        final_message = ""
+        ag = build_agent(model_name, checkpointer=checkpointer)
+        inputs = {"messages": [{"role": "user", "content": f"Research this topic thoroughly and write a sourced report: {topic}"}]}
+        config = {"configurable": {"thread_id": thread_id}}
 
-        for step in ag.stream({"messages": messages}, stream_mode="values"):
-            last = step["messages"][-1]
-            if hasattr(last, "tool_calls") and last.tool_calls:
-                for tc in last.tool_calls:
-                    preview = str(list(tc["args"].values())[0])[:80] if tc["args"] else ""
-                    log_q.put(("tool", tc["name"], preview))
-            elif hasattr(last, "content") and last.content and last.type == "ai":
-                final_message = last.content
+        def log_tool(tc):
+            preview = str(list(tc["args"].values())[0])[:80] if tc["args"] else ""
+            log_q.put(("tool", tc["name"], preview))
 
+        final_message = stream_agent(ag, inputs, config, on_tool_call=log_tool)
+        notify_slack(completion_message(topic, model_name, thread_id, final_message), webhook_url=slack_webhook or None)
         result_q.put(("ok", final_message))
     except Exception as e:
         result_q.put(("err", str(e)))
@@ -250,7 +266,7 @@ if run_btn and topic and selected_model and tavily_key:
 
     thread = threading.Thread(
         target=run_agent_streaming,
-        args=(topic, selected_model, user_env, log_q, result_q),
+        args=(topic, selected_model, user_env, log_q, result_q, get_checkpointer(), uuid.uuid4().hex[:12], slack_webhook),
         daemon=True,
     )
     thread.start()

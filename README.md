@@ -31,6 +31,8 @@ The agent uses **LangGraph's ReAct loop**. It reasons about what to search, read
 - **Full-page scraping** via BeautifulSoup, not just snippets
 - **Streamlit web UI** with live tool-call feed and report download
 - **CLI mode** for scripting and automation
+- **Persistent checkpointing**: every step of the LangGraph run is saved to SQLite under a thread id, so an interrupted run can be resumed where it stopped
+- **Slack alerts**: posts a summary to a Slack incoming webhook when a research task completes
 - **User-supplied API keys**: nothing is stored server-side
 
 ---
@@ -75,6 +77,22 @@ python agent.py "Climate change policies in the EU 2025" --model "GPT-4o (OpenAI
 ```
 Saves the report as a `.md` file in the current directory.
 
+### 5. Checkpointing and resuming
+Each run prints its thread id. State is saved to `checkpoints.sqlite` after every graph step, so if a run is interrupted (network error, rate limit, Ctrl+C) you can continue it instead of starting over:
+```bash
+python agent.py "Generative AI regulation" --thread regs01
+# ...interrupted...
+python agent.py "Generative AI regulation" --thread regs01 --resume
+```
+
+### 6. Slack alerts
+Create a Slack [incoming webhook](https://api.slack.com/messaging/webhooks) and set `SLACK_WEBHOOK_URL` in `.env` (or paste it in the web UI sidebar). When a task finishes, the agent posts the topic, model, thread id, word count and a preview of the report. Without a webhook, alerts are skipped; a failed alert never fails the run.
+
+### 7. Tests
+```bash
+pytest
+```
+
 ---
 
 ## Output Format
@@ -93,6 +111,7 @@ Every report includes:
 |------|---------|
 | `agent.py` | LangGraph agent, tools, multi-model support |
 | `app.py` | Streamlit web UI |
+| `tests/` | pytest suite: checkpoint persistence and resume, Slack alerts |
 | `requirements.txt` | Python dependencies |
 | `.env.example` | API key template |
 | `.streamlit/config.toml` | UI theme config |
@@ -109,4 +128,4 @@ Every report includes:
 
 ## Stack
 
-Python · LangChain · LangGraph · Anthropic Claude · OpenAI · Google Gemini · Ollama · Tavily · BeautifulSoup4 · Streamlit
+Python · LangChain · LangGraph (SQLite checkpointer) · Slack webhooks · Anthropic Claude · OpenAI · Google Gemini · Ollama · Tavily · BeautifulSoup4 · Streamlit

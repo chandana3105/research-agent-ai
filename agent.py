@@ -2,19 +2,28 @@
 Research Agent — uses LangChain + LangGraph to search the web,
 scrape content, and write a sourced report.
 Supports: Claude (Anthropic), GPT-4o (OpenAI), Gemini (Google), Llama (Ollama)
+
+Every run is checkpointed to SQLite under a thread id, so an interrupted run
+can be resumed and a finished one can take follow-up questions. When
+SLACK_WEBHOOK_URL is set, a Slack message is posted when a task completes.
 """
 
 import os
+import sqlite3
 import sys
+import uuid
 from datetime import datetime
 
 import requests
 from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 from langchain.tools import tool
+from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.prebuilt import create_react_agent
 
 load_dotenv()
+
+CHECKPOINT_DB = os.environ.get("CHECKPOINT_DB", "checkpoints.sqlite")
 
 # ── Model registry ────────────────────────────────────────────────────────────
 
@@ -198,37 +207,106 @@ Be factual, balanced, and cite your sources for every claim.\
 """
 
 
-def build_agent(model_name: str):
-    """Build and return a LangGraph agent for the given model name."""
+def make_checkpointer(db_path: str = CHECKPOINT_DB) -> SqliteSaver:
+    """Return a SQLite-backed checkpointer that persists graph state across runs."""
+    conn = sqlite3.connect(db_path, check_same_thread=False)
+    return SqliteSaver(conn)
+
+
+def build_agent(model_name: str, checkpointer=None):
+    """Build and return a LangGraph agent for the given model name.
+
+    With a checkpointer, the graph state is saved after every step, keyed by
+    the ``thread_id`` passed in the run config.
+    """
     llm = build_llm(model_name)
-    return create_react_agent(llm, TOOLS, prompt=SYSTEM_PROMPT)
+    return create_react_agent(llm, TOOLS, prompt=SYSTEM_PROMPT, checkpointer=checkpointer)
+
+
+# ── Notifications ─────────────────────────────────────────────────────────────
+
+def notify_slack(text: str, webhook_url: str | None = None) -> bool:
+    """Post a message to a Slack incoming webhook. Returns True if sent.
+
+    Does nothing (returns False) when no webhook is configured, and never
+    raises: a failed alert must not fail the research run.
+    """
+    webhook_url = webhook_url or os.environ.get("SLACK_WEBHOOK_URL")
+    if not webhook_url:
+        return False
+    try:
+        resp = requests.post(webhook_url, json={"text": text}, timeout=10)
+        resp.raise_for_status()
+        return True
+    except requests.RequestException as exc:
+        print(f"⚠ Slack alert failed: {exc}")
+        return False
+
+
+def completion_message(topic: str, model_name: str, thread_id: str, report: str) -> str:
+    preview = " ".join(report.split())[:280]
+    return (
+        f":white_check_mark: *Research complete:* {topic}\n"
+        f"Model: {model_name} · Thread: `{thread_id}` · {len(report.split())} words\n"
+        f"> {preview}…"
+    )
 
 
 # ── Runner ────────────────────────────────────────────────────────────────────
 
-def research(topic: str, model_name: str | None = None, save_to_file: bool = True) -> str:
-    """Run the research agent on a topic and return the report."""
+def stream_agent(agent, inputs, config, on_tool_call=None) -> str:
+    """Stream a run and return the last AI message's text."""
+    final_message = ""
+    for step in agent.stream(inputs, config=config, stream_mode="values"):
+        last = step["messages"][-1]
+        if hasattr(last, "tool_calls") and last.tool_calls:
+            for tc in last.tool_calls:
+                if on_tool_call:
+                    on_tool_call(tc)
+        elif hasattr(last, "content") and last.content and last.type == "ai":
+            final_message = last.content
+    return final_message if isinstance(final_message, str) else str(final_message)
+
+
+def research(
+    topic: str,
+    model_name: str | None = None,
+    save_to_file: bool = True,
+    thread_id: str | None = None,
+    resume: bool = False,
+    checkpointer=None,
+) -> str:
+    """Run the research agent on a topic and return the report.
+
+    ``thread_id`` names the checkpoint thread. With ``resume=True`` the run
+    continues from the last saved step of that thread instead of starting over.
+    """
     if model_name is None:
         model_name = next(iter(available_models()))
+    thread_id = thread_id or uuid.uuid4().hex[:12]
+    checkpointer = checkpointer or make_checkpointer()
 
     print(f"\n{'='*60}")
     print(f"  RESEARCH AGENT  |  {model_name}")
     print(f"  Topic: {topic}")
+    print(f"  Thread: {thread_id}{'  (resuming)' if resume else ''}")
     print(f"{'='*60}\n")
 
-    agent = build_agent(model_name)
-    messages = [{"role": "user", "content": f"Research this topic thoroughly and write a sourced report: {topic}"}]
+    agent = build_agent(model_name, checkpointer=checkpointer)
+    config = {"configurable": {"thread_id": thread_id}}
+    if resume:
+        # None as input tells LangGraph to continue from the saved checkpoint.
+        inputs = None
+    else:
+        inputs = {"messages": [{"role": "user", "content": f"Research this topic thoroughly and write a sourced report: {topic}"}]}
 
-    final_message = ""
-    for step in agent.stream({"messages": messages}, stream_mode="values"):
-        last = step["messages"][-1]
-        if hasattr(last, "tool_calls") and last.tool_calls:
-            for tc in last.tool_calls:
-                print(f"🔍 {tc['name']}({list(tc['args'].values())[0] if tc['args'] else ''})")
-        elif hasattr(last, "content") and last.content and last.type == "ai":
-            final_message = last.content
+    def log_tool(tc):
+        print(f"🔍 {tc['name']}({list(tc['args'].values())[0] if tc['args'] else ''})")
 
-    report = final_message if isinstance(final_message, str) else str(final_message)
+    report = stream_agent(agent, inputs, config, on_tool_call=log_tool)
+
+    if notify_slack(completion_message(topic, model_name, thread_id, report)):
+        print("📣 Slack alert sent")
 
     if save_to_file:
         safe_name = "".join(c if c.isalnum() or c in " _-" else "_" for c in topic)[:50]
@@ -244,21 +322,20 @@ def research(topic: str, model_name: str | None = None, save_to_file: bool = Tru
 
 
 if __name__ == "__main__":
-    args = sys.argv[1:]
-    if not args:
-        print("Usage:  python agent.py <topic> [--model <model name>]")
-        print('Example: python agent.py "AI in healthcare" --model "GPT-4o (OpenAI)"')
-        sys.exit(1)
+    import argparse
 
-    model_arg = None
-    if "--model" in args:
-        idx = args.index("--model")
-        model_arg = args[idx + 1]
-        args = args[:idx] + args[idx + 2:]
+    parser = argparse.ArgumentParser(description="Research a topic and write a sourced report.")
+    parser.add_argument("topic", nargs="+", help="topic to research")
+    parser.add_argument("--model", help="model name, e.g. \"GPT-4o (OpenAI)\"")
+    parser.add_argument("--thread", help="checkpoint thread id (default: a new one)")
+    parser.add_argument("--resume", action="store_true", help="continue the given --thread from its last checkpoint")
+    parsed = parser.parse_args()
+    if parsed.resume and not parsed.thread:
+        parser.error("--resume needs --thread")
 
-    topic = " ".join(args)
-    model_arg = model_arg or next(iter(available_models()))
+    topic = " ".join(parsed.topic)
+    model_arg = parsed.model or next(iter(available_models()))
 
-    report = research(topic, model_name=model_arg)
+    report = research(topic, model_name=model_arg, thread_id=parsed.thread, resume=parsed.resume)
     print("\n" + "=" * 60 + "\nFINAL REPORT\n" + "=" * 60)
     print(report)
